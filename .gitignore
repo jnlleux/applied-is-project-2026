@@ -12,3 +12,7 @@ __pycache__/
 
 data/users.json
 reports/lab8/*.db*
+data/DEMO_LOGINS.txt
+data/users.tmp
+mobile/.dart_tool/
+mobile/build/

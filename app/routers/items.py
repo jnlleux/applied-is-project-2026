@@ -1,4 +1,4 @@
-from app.security import require_admin, require_user
+from app.security import require_admin, require_staff
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_, text
 from sqlalchemy.exc import IntegrityError
@@ -103,7 +103,7 @@ def register(path, model, create_schema, patch_schema, search_fields):
         ("/{item_id}", replace, ["PUT"], model, 200),
         ("/{item_id}", patch, ["PATCH"], model, 200),
         ("/{item_id}", delete, ["DELETE"], None, 204)]:
-        dependencies = [Depends(require_admin)] if methods[0] != "GET" else ([Depends(require_user)] if model in (Client, Rental) else [])
+        dependencies = [Depends(require_admin)] if methods[0] != "GET" else ([Depends(require_staff)] if model in (Client, Rental) else [])
         router.add_api_route(path + suffix, endpoint, methods=methods,
             response_model=response, status_code=status, dependencies=dependencies, tags=[path[1:]], name=methods[0]+path)
 

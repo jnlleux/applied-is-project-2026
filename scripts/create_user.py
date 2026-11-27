@@ -4,7 +4,7 @@ import getpass
 import json
 import os
 from pathlib import Path
-from app.security import hash_password, read_accounts
+from app.security import hash_password, read_accounts, write_accounts
 
 def main():
     parser=argparse.ArgumentParser()
@@ -15,10 +15,8 @@ def main():
     if args.username in users:
         parser.error('Пользователь уже существует')
     password=getpass.getpass('Новый пароль (12+ символов, буквы и цифры): ')
+    # Customer accounts (role client) are created by the app via POST /auth/register.
     users[args.username]={'role':args.role, 'password_hash':hash_password(password)}
-    path=Path(os.getenv('AUTORENT_USERS_FILE','data/users.json'))
-    path.parent.mkdir(parents=True,exist_ok=True)
-    with open(path,'w', opener=lambda name,flags:os.open(name,flags,0o600)) as f:
-        json.dump(users,f)
+    write_accounts(users)
     print('Пользователь создан')
 if __name__=='__main__': main()

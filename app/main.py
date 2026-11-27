@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.database.db import init_db
 from app.routers.items import router
+from app.routers.customer import router as customer_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -11,7 +12,16 @@ async def lifespan(app):
     yield
 
 app = FastAPI(title="AutoRent", version="1.0.0", lifespan=lifespan)
+app.include_router(customer_router)  # before items: /cars/{id}/busy is more specific
 app.include_router(router)
+
+# Lab 9: Flutter web (flutter run -d chrome) runs on a random localhost port.
+# Only local development origins are allowed; Android/iOS apps are not affected by CORS.
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(CORSMiddleware,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"])
 
 @app.get("/")
 def root():
