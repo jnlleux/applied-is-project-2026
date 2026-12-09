@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_client.dart';
 import '../../data/models.dart';
+import '../../logic/snapshot.dart' show today;
 import '../../main.dart';
 import '../common.dart';
-import 'customer_car_screen.dart';
+import '../tr.dart';
+import 'customer_car_screen.dart' show CustomerCarScreen, Stars;
 
-enum CatalogSort { priceAsc, priceDesc, name }
+enum CatalogSort { priceAsc, priceDesc, name, rating }
 
 /// Public catalogue: search, filter by class, sort by price.
 class CatalogScreen extends StatefulWidget {
@@ -25,6 +27,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
   int? _category;
   CatalogSort _sort = CatalogSort.priceAsc;
   String? _error;
+  Map<int, CarRating> _ratings = {};
+  bool _onlyFavorites = false;
+
+  /// Period chosen in "free on dates" search and the ids of cars free then.
+  DateTimeRange? _period;
+  Set<int>? _freeIds;
 
   @override
   void initState() {
@@ -52,6 +60,42 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+    try {
+      final ratings = await api.ratings();
+      if (mounted) setState(() => _ratings = ratings);
+    } on ApiException {
+      // ratings are optional decoration
+    }
+  }
+
+  /// "Which cars are free on 15-18 December?" — asks the server for the period.
+  Future<void> _searchFree() async {
+    final first = today();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 180)),
+      initialDateRange: _period,
+      helpText: tr(context, 'Қай күндері көлік керек?'),
+      saveText: tr(context, 'Іздеу'),
+    );
+    if (picked == null || !mounted) return;
+    final period = DateTimeRange(start: DateUtils.dateOnly(picked.start), end: DateUtils.dateOnly(picked.end));
+    if (!period.end.isAfter(period.start)) {
+      notify(context, tr(context, 'Қайтару күні алу күнінен кейін болуы керек'), error: true);
+      return;
+    }
+    try {
+      final ids = await SessionScope.read(context).api!.availableCarIds(period.start, period.end);
+      if (mounted) {
+        setState(() {
+          _period = period;
+          _freeIds = ids;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) notify(context, e.message, error: true);
+    }
   }
 
   int _rate(Car c) => _categories[c.categoryId]?.dailyRate ?? 0;
@@ -61,17 +105,27 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final user = SessionScope.of(context).user!;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Сәлем, ${user.username}!'),
+        title: Text('${tr(context, 'Сәлем')}, ${user.username}!'),
         actions: [
+          IconButton(
+            key: const Key('search_free'),
+            tooltip: tr(context, 'Бос көлікті күн бойынша іздеу'),
+            onPressed: _searchFree,
+            icon: const Icon(Icons.event_available),
+          ),
           PopupMenuButton<CatalogSort>(
             tooltip: 'Сұрыптау',
             icon: const Icon(Icons.sort),
             initialValue: _sort,
             onSelected: (s) => setState(() => _sort = s),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: CatalogSort.priceAsc, child: Text('Арзанынан бастап')),
-              PopupMenuItem(value: CatalogSort.priceDesc, child: Text('Қымбатынан бастап')),
-              PopupMenuItem(value: CatalogSort.name, child: Text('Атауы А → Я')),
+            itemBuilder: (_) => [
+              for (final (value, text) in const [
+                (CatalogSort.priceAsc, 'Арзанынан бастап'),
+                (CatalogSort.priceDesc, 'Қымбатынан бастап'),
+                (CatalogSort.name, 'Атауы А → Я'),
+                (CatalogSort.rating, 'Рейтингі жоғары'),
+              ])
+                PopupMenuItem(value: value, child: Text(tr(context, text))),
             ],
           ),
         ],
@@ -85,7 +139,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Қандай көлік іздейсіз?',
+                  hintText: tr(context, 'Қандай көлік іздейсіз?'),
                   prefixIcon: const Icon(Icons.search),
                   isDense: true,
                   filled: true,
@@ -99,11 +153,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FilterChip(
+                      key: const Key('only_favorites'),
+                      avatar: const Icon(Icons.favorite, size: 16),
+                      label: Text(tr(context, 'Таңдаулылар')),
+                      selected: _onlyFavorites,
+                      onSelected: (v) => setState(() => _onlyFavorites = v),
+                    ),
+                  ),
                   for (final id in [null, ..._categories.keys])
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: ChoiceChip(
-                        label: Text(id == null ? 'Барлығы' : _categories[id]!.name),
+                        label: Text(id == null ? tr(context, 'Барлығы') : _categories[id]!.name),
                         selected: _category == id,
                         onSelected: (_) => setState(() => _category = id),
                       ),
@@ -123,8 +187,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final all = _cars;
     if (all == null) return const Center(child: CircularProgressIndicator());
     final q = _search.text.trim().toLowerCase();
+    final settings = SettingsScope.of(context);
+    final free = _freeIds;
     final list = all
         .where((c) => _category == null || c.categoryId == _category)
+        .where((c) => !_onlyFavorites || settings.isFavorite(c.id))
+        .where((c) => free == null || free.contains(c.id))
         .where((c) => q.isEmpty || '${c.brand} ${c.model}'.toLowerCase().contains(q))
         .toList();
     switch (_sort) {
@@ -134,16 +202,47 @@ class _CatalogScreenState extends State<CatalogScreen> {
         list.sort((a, b) => _rate(b).compareTo(_rate(a)));
       case CatalogSort.name:
         list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case CatalogSort.rating:
+        list.sort((a, b) => (_ratings[b.id]?.avg ?? 0).compareTo(_ratings[a.id]?.avg ?? 0));
     }
-    if (list.isEmpty) return const EmptyView(Icons.search_off, 'Сұраныс бойынша көлік табылмады');
     final scheme = Theme.of(context).colorScheme;
+    final banner = _period == null
+        ? null
+        : Card(
+            key: const Key('free_banner'),
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            color: scheme.primaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.event_available),
+              title: Text('${day(_period!.start)} — ${day(_period!.end)}'),
+              subtitle: Text('${tr(context, 'Осы күндері бос көліктер')}: ${list.length}'),
+              trailing: IconButton(
+                key: const Key('clear_free'),
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() {
+                  _period = null;
+                  _freeIds = null;
+                }),
+              ),
+            ),
+          );
+    if (list.isEmpty) {
+      return Column(children: [
+        if (banner != null) banner,
+        Expanded(child: EmptyView(Icons.search_off, tr(context, 'Сұраныс бойынша көлік табылмады'))),
+      ]);
+    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: list.length,
-        itemBuilder: (context, i) {
+        itemCount: list.length + (banner == null ? 0 : 1),
+        itemBuilder: (context, index) {
+          if (banner != null && index == 0) return banner;
+          final i = banner == null ? index : index - 1;
           final car = list[i];
+          final rating = _ratings[car.id];
+          final favorite = settings.isFavorite(car.id);
           final cat = _categories[car.categoryId];
           return Card(
             key: Key('catalog_car_${car.id}'),
@@ -158,7 +257,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 Container(
                   height: 110,
                   color: scheme.primaryContainer,
-                  child: Icon(Icons.directions_car_filled, size: 64, color: scheme.onPrimaryContainer),
+                  child: Stack(children: [
+                    Center(child: Icon(Icons.directions_car_filled, size: 64, color: scheme.onPrimaryContainer)),
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: IconButton(
+                        key: Key('fav_${car.id}'),
+                        tooltip: tr(context, 'Таңдаулылар'),
+                        onPressed: () => settings.toggleFavorite(car.id),
+                        icon: Icon(favorite ? Icons.favorite : Icons.favorite_border,
+                            color: favorite ? scheme.error : scheme.onPrimaryContainer),
+                      ),
+                    ),
+                  ]),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(12),
@@ -167,11 +279,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(car.title, style: Theme.of(context).textTheme.titleMedium),
                         Text(cat?.name ?? '—', style: TextStyle(color: scheme.onSurfaceVariant)),
+                        if (rating != null)
+                          Row(children: [
+                            Stars(rating.avg.round(), size: 14),
+                            const SizedBox(width: 4),
+                            Text('${rating.avg.toStringAsFixed(1)} (${rating.count})',
+                                style: Theme.of(context).textTheme.bodySmall),
+                          ]),
                       ]),
                     ),
                     Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(money(_rate(car)), style: Theme.of(context).textTheme.titleMedium),
-                      const Text('тәулігіне', style: TextStyle(fontSize: 12)),
+                      Text(tr(context, 'тәулігіне'), style: const TextStyle(fontSize: 12)),
                     ]),
                   ]),
                 ),

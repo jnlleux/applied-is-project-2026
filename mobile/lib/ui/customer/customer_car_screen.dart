@@ -2,12 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/api_client.dart';
 import '../../data/models.dart';
-import '../../logic/snapshot.dart';
-import '../../logic/validators.dart';
 import '../../main.dart';
 import '../common.dart';
+import '../tr.dart';
+import 'availability_calendar.dart';
+import 'booking_wizard_screen.dart';
 
-/// Customer car page: tariff, busy dates, choose period, see total, book.
+/// Customer car page: tariff, rating and reviews, availability calendar, favourite, book.
 class CustomerCarScreen extends StatefulWidget {
   final Car car;
   final Category? category;
@@ -20,9 +21,8 @@ class CustomerCarScreen extends StatefulWidget {
 
 class _CustomerCarScreenState extends State<CustomerCarScreen> {
   List<BusyPeriod>? _busy;
+  List<Review>? _reviews;
   String? _error;
-  DateTimeRange? _range;
-  bool _saving = false;
 
   int get _rate => widget.category?.dailyRate ?? 0;
 
@@ -34,87 +34,44 @@ class _CustomerCarScreenState extends State<CustomerCarScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final api = SessionScope.read(context).api!;
     setState(() => _error = null);
     try {
-      final b = await SessionScope.read(context).api!.busy(widget.car.id);
+      final b = await api.busy(widget.car.id);
       if (mounted) setState(() => _busy = b);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
-  }
-
-  BusyPeriod? get _clash =>
-      _range == null ? null : _busy?.where((b) => b.overlaps(_range!.start, _range!.end)).firstOrNull;
-
-  Future<void> _pick() async {
-    final first = today();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: first,
-      lastDate: first.add(const Duration(days: 180)),
-      initialDateRange: _range,
-      helpText: 'Алу және қайтару күндері',
-      saveText: 'Таңдау',
-    );
-    if (picked != null) {
-      setState(() => _range =
-          DateTimeRange(start: DateUtils.dateOnly(picked.start), end: DateUtils.dateOnly(picked.end)));
+    try {
+      final r = await api.carReviews(widget.car.id);
+      if (mounted) setState(() => _reviews = r);
+    } on ApiException {
+      if (mounted) setState(() => _reviews = const []);
     }
   }
 
   Future<void> _book() async {
-    final range = _range;
-    final rangeError = Validators.dateRange(range?.start, range?.end);
-    if (rangeError != null) {
-      notify(context, rangeError, error: true);
-      return;
-    }
-    if (range!.duration.inDays > 90) {
-      notify(context, 'Ең ұзақ мерзім — 90 тәулік', error: true);
-      return;
-    }
-    if (_clash != null) {
-      notify(context, 'Таңдалған күндері көлік бос емес', error: true);
-      return;
-    }
-    final total = rentalTotal(range.start, range.end, _rate);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Броньды растау'),
-        content: Text('${widget.car.title}\n${day(range.start)} — ${day(range.end)}\n'
-            'Жиыны: ${money(total)}\n\nТөлем көлікті алған кезде жасалады.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Артқа')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Растау')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _saving = true);
-    try {
-      await SessionScope.read(context).api!.book(widget.car.id, range.start, range.end);
-      if (!mounted) return;
-      notify(context, 'Бронь қабылданды! «Брондарым» бөлімінде көресіз');
-      Navigator.pop(context, true);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      notify(context, e.status == 409 ? 'Біреу сізден бұрын брондап үлгерді, басқа күндерді таңдаңыз' : e.message,
-          error: true);
-      _load();
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final booked = await openScreen(
+        context, BookingWizardScreen(car: widget.car, category: widget.category, busy: _busy ?? const []));
+    if (booked && mounted) Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final range = _range;
-    final clash = _clash;
-    final total = range == null ? null : rentalTotal(range.start, range.end, _rate);
+    final settings = SettingsScope.of(context);
+    final favorite = settings.isFavorite(widget.car.id);
+    final reviews = _reviews ?? const <Review>[];
+    final avg = reviews.isEmpty ? 0.0 : reviews.fold(0, (s, r) => s + r.rating) / reviews.length;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.car.title)),
+      appBar: AppBar(title: Text(widget.car.title), actions: [
+        IconButton(
+          key: const Key('favorite_toggle'),
+          tooltip: tr(context, 'Таңдаулылар'),
+          onPressed: () => settings.toggleFavorite(widget.car.id),
+          icon: Icon(favorite ? Icons.favorite : Icons.favorite_border, color: favorite ? scheme.error : null),
+        ),
+      ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           height: 160,
@@ -126,65 +83,67 @@ class _CustomerCarScreenState extends State<CustomerCarScreen> {
           Expanded(child: Text(widget.car.title, style: Theme.of(context).textTheme.headlineSmall)),
           Chip(label: Text(widget.category?.name ?? '—')),
         ]),
-        Text('${money(_rate)} / тәулік', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        Text('Бос емес күндер', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
+        Text('${money(_rate)} / ${tr(context, 'тәулік')}', style: Theme.of(context).textTheme.titleMedium),
+        if (reviews.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              Stars(avg.round()),
+              const SizedBox(width: 6),
+              Text('${avg.toStringAsFixed(1)} · ${reviews.length} ${tr(context, 'пікір')}'),
+            ]),
+          ),
+        SectionTitle(tr(context, 'Бос күндер күнтізбесі')),
         if (_error != null)
           Text(_error!, style: TextStyle(color: scheme.error))
         else if (_busy == null)
           const LinearProgressIndicator()
-        else if (_busy!.isEmpty)
-          const Text('Жақын күндері толық бос')
         else
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final b in _busy!)
-              Chip(
-                avatar: const Icon(Icons.block, size: 16),
-                label: Text('${day(b.start)} — ${day(b.end)}'),
-                visualDensity: VisualDensity.compact,
-              ),
-          ]),
-        const SizedBox(height: 20),
-        InkWell(
-          key: const Key('customer_dates'),
-          onTap: _pick,
-          child: InputDecorator(
-            decoration: InputDecoration(
-              labelText: 'Жалға алу кезеңі',
-              prefixIcon: const Icon(Icons.date_range),
-              errorText: clash == null ? null : 'Бұл күндері бос емес: ${day(clash.start)} — ${day(clash.end)}',
-            ),
-            child: Text(range == null ? 'Күндерді таңдаңыз' : '${day(range.start)} — ${day(range.end)}'),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          margin: EdgeInsets.zero,
-          color: scheme.secondaryContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              Expanded(
-                child: Text(range == null ? 'Жиыны' : 'Жиыны (${range.duration.inDays} тәул. × ${money(_rate)})'),
-              ),
-              Text(total == null ? '—' : money(total),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text('Көлікті алу күні таңертең, қайтару күні кешке дейін. Басталмаған броньнан тегін бас тартуға болады.',
-            style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 24),
+          AvailabilityCalendar(busy: _busy!, months: 2),
+        const SizedBox(height: 12),
         FilledButton.icon(
           key: const Key('customer_book'),
-          onPressed: _saving || clash != null ? null : _book,
+          onPressed: _busy == null ? null : _book,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           icon: const Icon(Icons.event_available),
-          label: Text(_saving ? 'Жіберілуде…' : 'Брондау'),
+          label: Text(tr(context, 'Брондау')),
         ),
+        SectionTitle(tr(context, 'Пікірлер')),
+        if (_reviews == null)
+          const LinearProgressIndicator()
+        else if (reviews.isEmpty)
+          Text(tr(context, 'Әлі пікір жоқ. Жалға алғаннан кейін бірінші болып жазыңыз!'))
+        else
+          for (final r in reviews)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Row(children: [Stars(r.rating, size: 16), const SizedBox(width: 8), Text(r.author)]),
+                subtitle: Text('${r.comment.isEmpty ? '—' : r.comment}\n${day(r.createdAt)}'),
+                isThreeLine: true,
+              ),
+            ),
       ]),
     );
   }
+}
+
+/// Row of 1-5 stars.
+class Stars extends StatelessWidget {
+  final int value;
+  final double size;
+  final void Function(int)? onTap;
+
+  const Stars(this.value, {super.key, this.size = 20, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 1; i <= 5; i++)
+          GestureDetector(
+            key: Key('star_$i'),
+            onTap: onTap == null ? null : () => onTap!(i),
+            child: Icon(i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
+                size: size, color: const Color(0xFFE5A04B)),
+          ),
+      ]);
 }

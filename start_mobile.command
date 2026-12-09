@@ -30,6 +30,8 @@ if ! "$ADB" devices 2>/dev/null | grep -q 'emulator-.*device$'; then
   until [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
 fi
 
+echo "== flutter analyze"
+flutter analyze || echo "!! analyze ескертулері бар — жоғарыдан қараңыз"
 echo "== flutter test"
 flutter test || echo "!! Кейбір тесттер өтпеді — нәтижесін жоғарыдан қараңыз"
 echo "== flutter run (сервер: http://10.0.2.2:8000)"

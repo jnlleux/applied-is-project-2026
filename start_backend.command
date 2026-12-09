@@ -36,6 +36,9 @@ if [ ! -f database.db ]; then
   python seed.py
 fi
 
+# Richer demo data (cars, clients, bookings with QR) for the defence; skipped if present.
+python -m scripts.demo_data
+
 # Local demo accounts: created once, password saved only in data/DEMO_LOGINS.txt (git-ignored).
 if [ ! -f data/users.json ]; then
   echo "== Creating demo staff accounts"

@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../logic/snapshot.dart';
 import '../main.dart';
+import 'analytics_screen.dart';
 import 'booking_screen.dart';
 import 'car_form_screen.dart';
 import 'categories_screen.dart';
 import 'client_form_screen.dart';
 import 'common.dart';
 import 'notifications_screen.dart';
+import 'qr_scan_screen.dart';
 import 'rental_details_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -50,7 +52,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final data = snap.data;
         final notices = data == null ? <Notice>[] : noticesFor(data.rentals, today());
         return Scaffold(
-          appBar: AppBar(title: const Text('AutoRent'), actions: [
+          appBar: AppBar(title: const AutoRentLogo(size: 22), actions: [
             IconButton(
               key: const Key('open_notifications'),
               tooltip: 'Хабарламалар',
@@ -93,6 +95,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ],
                         const SizedBox(height: 24),
                         Text('Жылдам әрекеттер', style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              key: const Key('quick_qr'),
+                              onPressed: () => _open(const QrScanScreen()),
+                              icon: const Icon(Icons.qr_code_scanner),
+                              label: const Text('QR-талон'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              key: const Key('quick_reports'),
+                              onPressed: () => openDetails(context, const AnalyticsScreen()),
+                              icon: const Icon(Icons.insights),
+                              label: const Text('Есептер'),
+                            ),
+                          ),
+                        ]),
                         const SizedBox(height: 8),
                         if (session.isAdmin) ...[
                           FilledButton.icon(
@@ -149,7 +171,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _grid(Snapshot s, ColorScheme scheme) {
     final day = today();
-    final active = s.rentals.where((r) => statusOf(r, day) == RentalStatus.active).length;
+    final active = s.rentals
+        .where((r) => statusOf(r, day) == RentalStatus.active || statusOf(r, day) == RentalStatus.overdue)
+        .length;
     final free = s.cars.where((c) => !s.isCarBusy(c.id, day)).length;
     return GridView.count(
       crossAxisCount: 2,

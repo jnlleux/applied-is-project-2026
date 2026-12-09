@@ -2,9 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../main.dart';
+import 'analytics_screen.dart';
 import 'categories_screen.dart';
 import 'common.dart';
+import 'maintenance_screen.dart';
+import 'reviews_screen.dart';
+import 'settings_card.dart';
 import 'notifications_screen.dart';
+import 'qr_scan_screen.dart';
 
 /// Staff profile: role, permissions, reference screens, cache, logout.
 class ProfileScreen extends StatelessWidget {
@@ -66,6 +71,32 @@ class ProfileScreen extends StatelessWidget {
               onTap: () => openDetails(context, const CategoriesScreen()),
             ),
             ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: const Text('QR-талонды тексеру'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openDetails(context, const QrScanScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.insights),
+              title: const Text('Есептер мен талдау'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openDetails(context, const AnalyticsScreen()),
+            ),
+            ListTile(
+              key: const Key('open_maintenance'),
+              leading: const Icon(Icons.build_outlined),
+              title: const Text('Техникалық қызмет'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openDetails(context, const MaintenanceScreen()),
+            ),
+            ListTile(
+              key: const Key('open_reviews'),
+              leading: const Icon(Icons.rate_review_outlined),
+              title: const Text('Клиент пікірлері'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openDetails(context, const ReviewsScreen()),
+            ),
+            ListTile(
               leading: const Icon(Icons.notifications_outlined),
               title: const Text('Хабарламалар'),
               trailing: const Icon(Icons.chevron_right),
@@ -89,6 +120,8 @@ class ProfileScreen extends StatelessWidget {
             ),
           ]),
         ),
+        const SizedBox(height: 16),
+        const SettingsCard(),
         const SizedBox(height: 24),
         OutlinedButton.icon(
           key: const Key('logout'),

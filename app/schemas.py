@@ -25,6 +25,21 @@ class RentalCreate(Input):
         if self.end_date <= self.start_date:
             raise ValueError("Дата окончания должна быть позже начала")
         return self
+class ExtraCreate(Input):
+    name: str = Field(min_length=1, max_length=100)
+    daily_price: int = Field(gt=0, le=1_000_000)
+    description: str = Field(default="", max_length=300)
+class MaintenanceCreate(Input):
+    car_id: int = Field(gt=0)
+    start_date: date
+    end_date: date
+    reason: str = Field(min_length=1, max_length=300)
+    cost: int = Field(default=0, ge=0, le=100_000_000)
+    @model_validator(mode="after")
+    def dates(self):
+        if self.end_date <= self.start_date:
+            raise ValueError("Дата окончания должна быть позже начала")
+        return self
 
 from pydantic import create_model
 from typing import Annotated
@@ -38,3 +53,5 @@ CategoryPatch = patch_model("CategoryPatch", CategoryCreate)
 CarPatch = patch_model("CarPatch", CarCreate)
 ClientPatch = patch_model("ClientPatch", ClientCreate)
 RentalPatch = patch_model("RentalPatch", RentalCreate)
+ExtraPatch = patch_model("ExtraPatch", ExtraCreate)
+MaintenancePatch = patch_model("MaintenancePatch", MaintenanceCreate)

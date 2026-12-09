@@ -11,7 +11,7 @@ void main() {
     await tester.pumpWidget(AutoRentApp(session: Session()));
     await tester.pumpAndSettle();
 
-    expect(find.text('AutoRent'), findsOneWidget);
+    expect(find.text('AutoRent Mobile', findRichText: true), findsOneWidget);
     expect(find.byKey(const Key('login_button')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('login_button')));

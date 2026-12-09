@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/api_client.dart';
 import '../../data/models.dart';
 import '../../main.dart';
+import '../../logic/strings.dart' show rulesText;
 import '../common.dart';
+import '../settings_card.dart';
+import '../tr.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
@@ -35,7 +38,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     final name = _client?.fullName ?? session.user!.username;
     return Scaffold(
-      appBar: AppBar(title: const Text('Профиль')),
+      appBar: AppBar(title: Text(tr(context, 'Профиль'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Center(
           child: CircleAvatar(
@@ -46,31 +49,31 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         ),
         const SizedBox(height: 12),
         Center(child: Text(name, style: Theme.of(context).textTheme.titleLarge)),
-        const Center(child: Chip(avatar: Icon(Icons.verified_user_outlined, size: 18), label: Text('Клиент'))),
+        Center(child: Chip(avatar: const Icon(Icons.verified_user_outlined, size: 18), label: Text(tr(context, 'Клиент')))),
         if (_error != null) Text(_error!, style: TextStyle(color: scheme.error)),
         const SizedBox(height: 8),
         Card(
           margin: EdgeInsets.zero,
           child: Column(children: [
-            InfoRow(Icons.alternate_email, 'Логин', session.user!.username),
-            InfoRow(Icons.badge_outlined, 'Жүргізуші куәлігі', _client?.licenseNumber ?? '…'),
-            InfoRow(Icons.dns_outlined, 'Сервер', session.api!.baseUrl),
+            InfoRow(Icons.alternate_email, tr(context, 'Логин'), session.user!.username),
+            InfoRow(Icons.badge_outlined, tr(context, 'Жүргізуші куәлігі'), _client?.licenseNumber ?? '…'),
+            InfoRow(Icons.favorite_border, tr(context, 'Таңдаулылар'),
+                '${SettingsScope.of(context).favorites.length} ${tr(context, 'көлік')}'),
+            InfoRow(Icons.dns_outlined, tr(context, 'Сервер'), session.api!.baseUrl),
           ]),
         ),
         const SizedBox(height: 16),
-        const Card(
+        const SettingsCard(),
+        const SizedBox(height: 16),
+        Card(
           margin: EdgeInsets.zero,
           child: ExpansionTile(
-            leading: Icon(Icons.help_outline),
-            title: Text('Жалға алу шарттары'),
-            childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+            leading: const Icon(Icons.help_outline),
+            title: Text(tr(context, 'Жалға алу шарттары')),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('• Құны = тәулік саны × санат тарифі.\n'
-                  '• Қайтару күні келесі клиент сол көлікті ала алады.\n'
-                  '• Басталмаған броньнан қосымшада бас тартуға болады.\n'
-                  '• Басталған жалдауды өзгерту үшін менеджерге хабарласыңыз.\n'
-                  '• Ең ұзақ мерзім — 90 тәулік.'),
+              Text(tr(context, rulesText)),
             ],
           ),
         ),
@@ -79,9 +82,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           key: const Key('logout'),
           onPressed: session.logout,
           icon: const Icon(Icons.logout),
-          label: const Text('Шығу'),
+          label: Text(tr(context, 'Шығу')),
         ),
       ]),
     );
   }
 }
+

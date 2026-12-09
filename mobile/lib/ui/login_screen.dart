@@ -74,11 +74,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.directions_car_filled, size: 64, color: scheme.primary),
-                    const SizedBox(height: 12),
-                    Text('AutoRent', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
-                    Text('Көлік жалға алу',
-                        textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+                    Text('АВТОПАРК • МОБИЛЬДІ ҚОСЫМША',
+                        style: TextStyle(fontSize: 12, letterSpacing: 1, color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 8),
+                    const AutoRentLogo(),
+                    const SizedBox(height: 16),
+                    Text('Көлігіңді таңда.',
+                        style: Theme.of(context)
+                            .textTheme
+                            .displaySmall
+                            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.5, color: scheme.onSurface)),
+                    const SizedBox(height: 8),
+                    Text('Кіріп, көлікті брондаңыз немесе автопаркті басқарыңыз.',
+                        style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5)),
                     const SizedBox(height: 32),
                     TextFormField(
                       key: const Key('login_username'),

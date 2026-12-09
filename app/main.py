@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.database.db import init_db
 from app.routers.items import router
 from app.routers.customer import router as customer_router
+from app.routers.qr import router as qr_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -13,6 +14,7 @@ async def lifespan(app):
 
 app = FastAPI(title="AutoRent", version="1.0.0", lifespan=lifespan)
 app.include_router(customer_router)  # before items: /cars/{id}/busy is more specific
+app.include_router(qr_router)        # before items: /rentals/qr/{code} is more specific
 app.include_router(router)
 
 # Lab 9: Flutter web (flutter run -d chrome) runs on a random localhost port.

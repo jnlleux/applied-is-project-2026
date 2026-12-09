@@ -4,7 +4,8 @@ from sqlalchemy import or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 from app.database.db import get_session
-from app.database.models import Category, Car, Client, Rental
+from app.database.models import Category, Car, Client, Extra, Maintenance, Rental, RentalExtra, Review
+from app.routers.rules import car_conflict
 from app.schemas import *
 from pydantic import ValidationError
 
@@ -22,17 +23,27 @@ def register(path, model, create_schema, patch_schema, search_fields):
             validated = create_schema.model_validate(data).model_dump()
         except ValidationError as exc:
             raise HTTPException(422, "Данные не соответствуют схеме")
-        refs = {Car: [("category_id", Category)], Rental: [("car_id", Car), ("client_id", Client)]}
+        refs = {Car: [("category_id", Category)], Rental: [("car_id", Car), ("client_id", Client)],
+                Maintenance: [("car_id", Car)]}
         for field, target in refs.get(model, []):
             if session.get(target, validated[field]) is None:
                 raise HTTPException(422, f"Не найдена связанная запись: {field}")
         if model is Rental:
-            query = select(Rental).where(Rental.car_id == validated["car_id"],
-                Rental.start_date < validated["end_date"], Rental.end_date > validated["start_date"])
+            reason = car_conflict(session, validated["car_id"], validated["start_date"], validated["end_date"], item_id)
+            if reason:
+                raise HTTPException(409, reason)
+        if model is Maintenance:
+            clash = select(Rental).where(Rental.car_id == validated["car_id"], Rental.returned_at.is_(None),
+                                         Rental.start_date < validated["end_date"], Rental.end_date > validated["start_date"])
+            other = select(Maintenance).where(Maintenance.car_id == validated["car_id"],
+                                              Maintenance.start_date < validated["end_date"],
+                                              Maintenance.end_date > validated["start_date"])
             if item_id is not None:
-                query = query.where(Rental.id != item_id)
-            if session.exec(query).first():
-                raise HTTPException(409, "Автомобиль уже арендован на эти даты")
+                other = other.where(Maintenance.id != item_id)
+            if session.exec(clash).first():
+                raise HTTPException(409, "На эти даты у автомобиля есть бронь")
+            if session.exec(other).first():
+                raise HTTPException(409, "Обслуживание на эти даты уже записано")
         return validated
 
     def commit(session):
@@ -71,8 +82,8 @@ def register(path, model, create_schema, patch_schema, search_fields):
     def patch(item_id: int, payload: patch_schema, session: Session = Depends(get_session)):
         session.execute(text("BEGIN IMMEDIATE"))
         obj = fetch(session, item_id)
-        data = obj.model_dump()
-        data.pop("id")
+        # Only editable fields: server-managed ones (qr_token, picked_up_at, ...) stay untouched.
+        data = obj.model_dump(include=set(create_schema.model_fields))
         data.update(payload.model_dump(exclude_unset=True))
         for key, value in validate(session, data, item_id).items():
             setattr(obj, key, value)
@@ -89,10 +100,17 @@ def register(path, model, create_schema, patch_schema, search_fields):
 
     def delete(item_id: int, session: Session = Depends(get_session)):
         obj = fetch(session, item_id)
-        references = {Category: (Car.category_id,), Car: (Rental.car_id,), Client: (Rental.client_id,)}
+        references = {Category: (Car.category_id,), Car: (Rental.car_id, Maintenance.car_id),
+                      Client: (Rental.client_id,), Extra: (RentalExtra.extra_id,)}
         for column in references.get(model, ()):
             if session.exec(select(column).where(column == item_id)).first() is not None:
                 raise HTTPException(409, "Сначала удалите связанные записи")
+        if model is Rental:  # a booking owns its extras and its review
+            for link in session.exec(select(RentalExtra).where(RentalExtra.rental_id == item_id)).all():
+                session.delete(link)
+            for review in session.exec(select(Review).where(Review.rental_id == item_id)).all():
+                session.delete(review)
+            session.flush()
         session.delete(obj); commit(session)
         return Response(status_code=204)
 
@@ -103,7 +121,8 @@ def register(path, model, create_schema, patch_schema, search_fields):
         ("/{item_id}", replace, ["PUT"], model, 200),
         ("/{item_id}", patch, ["PATCH"], model, 200),
         ("/{item_id}", delete, ["DELETE"], None, 204)]:
-        dependencies = [Depends(require_admin)] if methods[0] != "GET" else ([Depends(require_staff)] if model in (Client, Rental) else [])
+        staff_only = model in (Client, Rental, Maintenance)
+        dependencies = [Depends(require_admin)] if methods[0] != "GET" else ([Depends(require_staff)] if staff_only else [])
         router.add_api_route(path + suffix, endpoint, methods=methods,
             response_model=response, status_code=status, dependencies=dependencies, tags=[path[1:]], name=methods[0]+path)
 
@@ -111,3 +130,5 @@ register("/categories", Category, CategoryCreate, CategoryPatch, ["name"])
 register("/cars", Car, CarCreate, CarPatch, ["brand", "model", "plate"])
 register("/clients", Client, ClientCreate, ClientPatch, ["full_name", "license_number"])
 register("/rentals", Rental, RentalCreate, RentalPatch, [])
+register("/extras", Extra, ExtraCreate, ExtraPatch, ["name"])
+register("/maintenance", Maintenance, MaintenanceCreate, MaintenancePatch, ["reason"])

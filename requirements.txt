@@ -5,3 +5,5 @@ streamlit
 requests
 pytest
 httpx
+qrcode
+opencv-python-headless

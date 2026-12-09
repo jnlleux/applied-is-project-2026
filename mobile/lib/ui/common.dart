@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../logic/snapshot.dart';
+import 'tr.dart';
 
 /// SnackBar with the result of an operation (success or error).
 void notify(BuildContext context, String message, {bool error = false}) {
@@ -107,14 +108,16 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = switch (status) {
-      RentalStatus.active => scheme.tertiaryContainer,
+      RentalStatus.active => const Color(0xFFDCECE3),
       RentalStatus.upcoming => scheme.primaryContainer,
+      RentalStatus.overdue => scheme.errorContainer,
       RentalStatus.finished => scheme.surfaceContainerHighest,
+      RentalStatus.expired => scheme.outlineVariant,
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
-      child: Text(statusLabel(status), style: const TextStyle(fontSize: 12)),
+      child: Text(tr(context, statusLabel(status)), style: const TextStyle(fontSize: 12)),
     );
   }
 }

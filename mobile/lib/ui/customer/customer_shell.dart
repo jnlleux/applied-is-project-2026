@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../main.dart';
+import '../tr.dart';
 import 'catalog_screen.dart';
 import 'customer_profile_screen.dart';
 import 'my_rentals_screen.dart';
@@ -33,14 +34,14 @@ class _CustomerShellState extends State<CustomerShell> {
           builder: (context, offline, _) => offline
               ? Material(
                   color: Theme.of(context).colorScheme.errorContainer,
-                  child: const SafeArea(
+                  child: SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       child: Row(children: [
-                        Icon(Icons.wifi_off, size: 18),
-                        SizedBox(width: 8),
-                        Expanded(child: Text('Офлайн: брондау қолжетімсіз, сақталған деректер көрсетілуде')),
+                        const Icon(Icons.wifi_off, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(tr(context, 'Офлайн: брондау қолжетімсіз, сақталған деректер көрсетілуде'))),
                       ]),
                     ),
                   ),
@@ -52,12 +53,17 @@ class _CustomerShellState extends State<CustomerShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _go,
-        destinations: const [
+        destinations: [
           NavigationDestination(
-              icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'Каталог'),
+              icon: const Icon(Icons.directions_car_outlined),
+              selectedIcon: const Icon(Icons.directions_car),
+              label: tr(context, 'Каталог')),
           NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Брондарым'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Профиль'),
+              icon: const Icon(Icons.receipt_long_outlined),
+              selectedIcon: const Icon(Icons.receipt_long),
+              label: tr(context, 'Брондарым')),
+          NavigationDestination(
+              icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: tr(context, 'Профиль')),
         ],
       ),
     );

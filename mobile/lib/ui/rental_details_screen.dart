@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/api_client.dart';
+import '../data/models.dart';
 import '../logic/snapshot.dart';
 import '../main.dart';
 import 'booking_screen.dart';
 import 'car_details_screen.dart';
 import 'client_details_screen.dart';
 import 'common.dart';
+import 'qr_ticket.dart';
 
 /// One booking: car, client, period, cost, status; edit and delete for admin.
 class RentalDetailsScreen extends StatefulWidget {
@@ -21,6 +23,7 @@ class RentalDetailsScreen extends StatefulWidget {
 class _RentalDetailsScreenState extends State<RentalDetailsScreen> {
   Snapshot? _data;
   String? _error;
+  List<Extra> _extras = const [];
 
   @override
   void initState() {
@@ -32,10 +35,13 @@ class _RentalDetailsScreenState extends State<RentalDetailsScreen> {
     if (!mounted) return;
     setState(() => _error = null);
     try {
-      final d = await Snapshot.load(SessionScope.read(context).api!);
+      final api = SessionScope.read(context).api!;
+      final d = await Snapshot.load(api);
       if (mounted) setState(() => _data = d);
+      final extras = await api.rentalExtras(widget.rentalId);
+      if (mounted) setState(() => _extras = extras);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && _data == null) setState(() => _error = e.message);
     }
   }
 
@@ -49,6 +55,18 @@ class _RentalDetailsScreenState extends State<RentalDetailsScreen> {
       if (!mounted) return;
       notify(context, 'Бронь өшірілді');
       Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) notify(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _handOver(bool pickup) async {
+    final api = SessionScope.read(context).api!;
+    try {
+      pickup ? await api.pickup(widget.rentalId) : await api.returnCar(widget.rentalId);
+      if (!mounted) return;
+      notify(context, pickup ? 'Көлік клиентке берілді' : 'Көлік қайтарылды');
+      _load();
     } on ApiException catch (e) {
       if (mounted) notify(context, e.message, error: true);
     }
@@ -106,14 +124,52 @@ class _RentalDetailsScreenState extends State<RentalDetailsScreen> {
                         onTap: () =>
                             openDetails(context, ClientDetailsScreen(clientId: rental.clientId)).then((_) => _load()),
                       ),
+                      Center(child: BookingQr(rental, size: 180)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: TicketTimeline(rental),
+                      ),
+                      if (isAdmin)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                          child: Row(children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                key: const Key('details_pickup'),
+                                onPressed: statusOf(rental, today()) == RentalStatus.upcoming
+                                    ? () => _handOver(true)
+                                    : null,
+                                icon: const Icon(Icons.key),
+                                label: const Text('Беру'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: const Key('details_return'),
+                                onPressed: rental.pickedUpAt != null && rental.returnedAt == null
+                                    ? () => _handOver(false)
+                                    : null,
+                                icon: const Icon(Icons.assignment_return),
+                                label: const Text('Қайтару'),
+                              ),
+                            ),
+                          ]),
+                        ),
                       InfoRow(Icons.login, 'Беру күні', day(rental.startDate)),
                       InfoRow(Icons.logout, 'Қайтару күні', day(rental.endDate)),
                       InfoRow(Icons.timelapse, 'Тәулік саны', '${rental.days}'),
                       InfoRow(Icons.sell_outlined, 'Броньдағы тариф', '${money(rental.dailyRate)} / тәул.'),
+                      if (_extras.isNotEmpty)
+                        InfoRow(Icons.add_circle_outline, 'Қосымша қызметтер',
+                            _extras.map((e) => '${e.name} (${money(e.dailyPrice)}/тәул.)').join(', ')),
+                      if (rental.lateFee > 0)
+                        InfoRow(Icons.warning_amber, 'Кешіккені үшін айыппұл (150 %)', money(rental.lateFee)),
+                      InfoRow(Icons.payments_outlined, 'Жиыны', money(rental.total)),
                       const Padding(
                         padding: EdgeInsets.all(16),
-                        child: Text('Құны = тәулік саны × броньдау кезіндегі тариф. '
-                            'Санат тарифі кейін өзгерсе де, бұл броньның сомасы өзгермейді.'),
+                        child: Text('Құны = тәулік саны × (броньдау кезіндегі тариф + қосымша қызметтер) + айыппұл. '
+                            'Тариф кейін өзгерсе де, бұл броньның сомасы өзгермейді.'),
                       ),
                     ]),
     );

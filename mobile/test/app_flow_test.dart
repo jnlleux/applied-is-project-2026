@@ -124,6 +124,65 @@ void main() {
     expect(find.textContaining('Сізде әлі бронь жоқ'), findsOneWidget);
   });
 
+  testWidgets('TC: әкімші QR-кодты енгізіп, көлікті береді және қайтарып алады', (tester) async {
+    final rental = backend.addRental();
+    await start(tester);
+    await login(tester, 'admin');
+    await tester.tap(find.byKey(const Key('quick_qr')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('qr_find')));
+    await tester.pumpAndSettle();
+    expect(find.text('QR-кодты сканерлеңіз немесе кодты енгізіңіз'), findsOneWidget); // empty input
+
+    await tester.enterText(find.byKey(const Key('qr_code_input')), 'AR1:does-not-exist');
+    await tester.tap(find.byKey(const Key('qr_find')));
+    await tester.pumpAndSettle();
+    expect(find.text('Бұл QR-талон табылмады'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('qr_code_input')), 'AR1:${rental['qr_token']}');
+    await tester.tap(find.byKey(const Key('qr_find')));
+    await tester.pumpAndSettle();
+    expect(find.text('Бронь №${rental['id']}'), findsOneWidget);
+    expect(find.text('Ару Нұрлан · KZ-111'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('qr_pickup')));
+    await tester.pumpAndSettle();
+    expect(backend.rentals.first['picked_up_at'], isNotNull);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('qr_pickup'))).onPressed, isNull); // no second hand-over
+
+    await tester.tap(find.byKey(const Key('qr_return')));
+    await tester.pumpAndSettle();
+    expect(backend.rentals.first['returned_at'], isNotNull);
+    await finish(tester);
+  });
+
+  testWidgets('TC: клиент брондарынан бірегей QR-талонды ашады', (tester) async {
+    final rental = backend.addRental(clientId: 1, start: '2027-01-10', end: '2027-01-12');
+    backend.addRental(clientId: 1, carId: 2, start: '2027-02-01', end: '2027-02-03');
+    await start(tester);
+    await login(tester, 'aru');
+    await tester.tap(find.text('Брондарым'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('my_rental_${rental['id']}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('booking_qr')), findsOneWidget);
+    expect(find.text('AR1:${rental['qr_token']}'), findsOneWidget);
+    expect(backend.rentals[0]['qr_token'], isNot(backend.rentals[1]['qr_token'])); // every QR is different
+    expect(find.byKey(const Key('ticket_cancel')), findsOneWidget);
+  });
+
+  testWidgets('TC: әкімші есептер мен талдау экранын ашады', (tester) async {
+    backend.addRental();
+    await start(tester);
+    await login(tester, 'admin');
+    await tester.tap(find.byKey(const Key('quick_reports')));
+    await tester.pumpAndSettle();
+    expect(find.text('Есептер мен талдау'), findsOneWidget);
+    expect(find.text('Санаттар бойынша табыс'), findsOneWidget);
+    expect(find.text('44 000 ₸'), findsWidgets);
+  });
+
   test('API: бос емес күндерге бронь — 409, түсінікті хабарлама', () async {
     final api = ApiClient(
         baseUrl: 'http://test', username: 'admin', password: FakeBackend.password, client: backend.client);

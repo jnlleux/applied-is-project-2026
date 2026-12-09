@@ -5,6 +5,8 @@ import '../../data/models.dart';
 import '../../logic/snapshot.dart';
 import '../../main.dart';
 import '../common.dart';
+import '../tr.dart';
+import 'ticket_screen.dart';
 
 /// The customer's own bookings with status filter and cancellation.
 class MyRentalsScreen extends StatefulWidget {
@@ -63,7 +65,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Брондарым'),
+        title: Text(tr(context, 'Брондарым')),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(48),
           child: SizedBox(
@@ -76,7 +78,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: ChoiceChip(
-                      label: Text(s == null ? 'Барлығы' : statusLabel(s)),
+                      label: Text(tr(context, s == null ? 'Барлығы' : statusLabel(s))),
                       selected: _status == s,
                       onSelected: (_) => setState(() => _status = s),
                     ),
@@ -96,9 +98,10 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     if (all == null) return const Center(child: CircularProgressIndicator());
     final now = today();
     final list = all.where((r) => _status == null || statusOf(r, now) == _status).toList();
-    if (all.isEmpty) return const EmptyView(Icons.receipt_long, 'Сізде әлі бронь жоқ.\nКаталогтан көлік таңдаңыз.');
-    if (list.isEmpty) return const EmptyView(Icons.filter_alt_off, 'Бұл күйде бронь жоқ');
+    if (all.isEmpty) return EmptyView(Icons.receipt_long, tr(context, 'Сізде әлі бронь жоқ.\nКаталогтан көлік таңдаңыз.'));
+    if (list.isEmpty) return EmptyView(Icons.filter_alt_off, tr(context, 'Бұл күйде бронь жоқ'));
     final spent = all.fold(0, (s, r) => s + r.total);
+    final reminders = customerReminders(all, now);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
@@ -106,19 +109,39 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
         itemCount: list.length + 1,
         itemBuilder: (context, i) {
           if (i == 0) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text('Барлығы ${all.length} бронь · ${money(spent)}',
-                  style: Theme.of(context).textTheme.bodySmall),
-            );
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final m in reminders)
+                Card(
+                  key: Key('reminder_${m.rental.id}'),
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  color: m.urgent
+                      ? Theme.of(context).colorScheme.errorContainer
+                      : Theme.of(context).colorScheme.primaryContainer,
+                  child: ListTile(
+                    leading: Icon(m.urgent ? Icons.notifications_active : Icons.notifications_none),
+                    title: Text(tr(context, m.title)),
+                    subtitle: Text('${_cars[m.rental.carId]?.title ?? ''} · ${tr(context, 'Бронь')} №${m.rental.id}'),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Text('${tr(context, 'Барлығы')} ${all.length} ${tr(context, 'бронь')} · ${money(spent)}',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ]);
           }
           final r = list[i - 1];
           final upcoming = statusOf(r, now) == RentalStatus.upcoming;
           return Column(children: [
             RentalTile(
+              key: Key('my_rental_${r.id}'),
               rental: r,
               title: _cars[r.carId]?.title ?? 'Көлік #${r.carId}',
-              subtitle: 'Бронь №${r.id} · ${money(r.dailyRate)}/тәул.',
+              subtitle: '${tr(context, 'Бронь')} №${r.id} · ${tr(context, 'QR-талонды ашу үшін басыңыз')}',
+
+              onTap: () => openDetails(
+                      context, TicketScreen(rental: r, carTitle: _cars[r.carId]?.title ?? 'Көлік #${r.carId}'))
+                  .then((_) => _load()),
             ),
             if (upcoming)
               Align(
@@ -129,7 +152,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                     key: Key('cancel_${r.id}'),
                     onPressed: () => _cancel(r),
                     icon: const Icon(Icons.close),
-                    label: const Text('Бас тарту'),
+                    label: Text(tr(context, 'Бас тарту')),
                   ),
                 ),
               ),

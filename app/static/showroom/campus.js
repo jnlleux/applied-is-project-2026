@@ -54,7 +54,7 @@ export function mountCampus(host, {moving=true, night=false, parking=[], onNavig
   setNight(night);
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
   function pose(){camera.position.set(Math.sin(angle)*21,17,Math.cos(angle)*21);camera.lookAt(0,1,0);camera.zoom=zoom;camera.updateProjectionMatrix();}
-  function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),aspect=w/h;camera.left=-11.4*aspect;camera.right=11.4*aspect;camera.top=11.4;camera.bottom=-11.4;renderer.setSize(w,h,false);pose();}
+  function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),aspect=w/h;camera.left=-8.6*aspect;camera.right=8.6*aspect;camera.top=8.6;camera.bottom=-8.6;renderer.setSize(w,h,false);pose();}
   const ro=new ResizeObserver(resize);ro.observe(host);resize();
   const down=e=>{drag={x:e.clientX,start:e.clientX,y:e.clientY,angle};renderer.domElement.setPointerCapture(e.pointerId);};
   const move=e=>{if(drag){angle=drag.angle+(e.clientX-drag.x)*.006;pose();}};
